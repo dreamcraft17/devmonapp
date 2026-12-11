@@ -43,13 +43,34 @@ for a in arm64 x86_64; do
 done
 lipo -create "$W/status-arm64" "$W/status-x86_64" -output "$APP/Contents/MacOS/DeviceMonitorStatus"
 chmod 755 "$APP/Contents/MacOS/DeviceMonitorStatus"
-# Notifier: pesan dari admin IT di tengah layar (LaunchAgent di sesi login staff)
+# Notifier sebagai .app (TCC Screen Recording tidak andal untuk bare binary)
+NAPP="$ROOT/Applications/Device Monitor Notifier.app"
+mkdir -p "$NAPP/Contents/MacOS" "$NAPP/Contents/Resources"
+cat > "$NAPP/Contents/Info.plist" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleExecutable</key><string>DeviceMonitorNotifier</string>
+  <key>CFBundleIdentifier</key><string>id.devicemonitor.notifier</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleName</key><string>Device Monitor Notifier</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSScreenCaptureUsageDescription</key><string>Device Monitor membutuhkan Screen Recording agar tim IT dapat membantu masalah perangkat.</string>
+</dict></plist>
+PL
 for a in arm64 x86_64; do
-  swiftc -O -target $a-apple-macos13.0 src/DeviceMonitor.MacNotifier/Notifier.swift -o "$W/notifier-$a"
+  swiftc -O -target $a-apple-macos13.0 \
+    -framework AppKit -framework ScreenCaptureKit -framework CoreGraphics -framework CoreVideo \
+    src/DeviceMonitor.MacNotifier/Notifier.swift -o "$W/notifier-$a"
 done
-lipo -create "$W/notifier-arm64" "$W/notifier-x86_64" -output "$ROOT/usr/local/devicemonitor/DeviceMonitorNotifier"
-chmod 755 "$ROOT/usr/local/devicemonitor/DeviceMonitorNotifier"
+lipo -create "$W/notifier-arm64" "$W/notifier-x86_64" -output "$NAPP/Contents/MacOS/DeviceMonitorNotifier"
+chmod 755 "$NAPP/Contents/MacOS/DeviceMonitorNotifier"
 cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp assets/AppIcon.icns "$NAPP/Contents/Resources/AppIcon.icns"
 
 cp scripts/mac/postinstall "$W/scripts/postinstall"; chmod 755 "$W/scripts/postinstall"
 cp scripts/mac/welcome.txt "$W/res/welcome.txt"

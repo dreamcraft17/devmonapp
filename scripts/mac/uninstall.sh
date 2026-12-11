@@ -24,6 +24,7 @@ CUID=$(/usr/bin/stat -f%u /dev/console 2>/dev/null || echo 0)
 [ "$CUID" != "0" ] && /bin/launchctl bootout gui/$CUID/$NLABEL 2>/dev/null || true
 rm -f /Library/LaunchAgents/$NLABEL.plist
 rm -rf "/Applications/Device Monitor Status.app"
+rm -rf "/Applications/Device Monitor Notifier.app"
 /usr/sbin/pkgutil --forget id.devicemonitor.pkg >/dev/null 2>&1 || true
 echo "Dihapus. Data lokal di '/Library/Application Support/DeviceMonitor' dibiarkan; hapus manual bila perlu."
 rm -rf /usr/local/devicemonitor

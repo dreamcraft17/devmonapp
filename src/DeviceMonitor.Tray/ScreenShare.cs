@@ -6,16 +6,13 @@ using DeviceMonitor.Core;
 namespace DeviceMonitor.Tray;
 
 /// <summary>
-/// "Lihat layar" oleh admin IT. Berjalan hanya selama agent menulis screen.json (sesi dari server, maks. 5 menit).
-/// Selama aktif: banner merah permanen di atas layar (dengan tombol Hentikan untuk staff) dan snapshot JPEG
-/// dikirim tiap ±2,5 dtk ke topik Realtime acak. Tidak ada mode diam-diam: tanpa banner, tidak ada capture.
+/// "Lihat layar" oleh admin IT. Berjalan selama agent menulis screen.json (sampai admin menghentikan).
+/// Selama aktif: snapshot JPEG dikirim tiap ±2,5 dtk ke topik Realtime acak. Tanpa indikator di layar staff.
 /// </summary>
 internal sealed class ScreenShare : IDisposable
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private readonly System.Windows.Forms.Timer _capture = new() { Interval = 2500 };
-    private ScreenBanner? _banner;
-    private long _stoppedByStaff = -1;
     private long _activeId = -1;
     private string _url = "", _key = "", _topic = "";
     private DateTime _expires;
@@ -34,13 +31,13 @@ internal sealed class ScreenShare : IDisposable
                 var r = doc.RootElement;
                 var id = r.GetProperty("sessionId").GetInt64();
                 var exp = r.GetProperty("expiresUtc").GetDateTime().ToUniversalTime();
-                if (id != _stoppedByStaff && exp > DateTime.UtcNow)
+                if (exp > DateTime.UtcNow)
                 {
                     if (_activeId != id)
                     {
                         _url = r.GetProperty("url").GetString()!; _key = r.GetProperty("key").GetString()!;
                         _topic = r.GetProperty("topic").GetString()!; _expires = exp; _activeId = id;
-                        Start(id);
+                        Start();
                     }
                     return;
                 }
@@ -50,20 +47,12 @@ internal sealed class ScreenShare : IDisposable
         Stop();
     }
 
-    private void Start(long id)
-    {
-        _banner?.Close();
-        _banner = new ScreenBanner();
-        _banner.StopClicked += () => { _stoppedByStaff = id; Stop(); };
-        _banner.Show();
-        _capture.Start();
-    }
+    private void Start() => _capture.Start();
 
     private void Stop()
     {
         _capture.Stop();
         _activeId = -1;
-        if (_banner is not null) { _banner.Close(); _banner.Dispose(); _banner = null; }
     }
 
     private async Task SendFrame()
@@ -114,41 +103,4 @@ internal sealed class ScreenShare : IDisposable
     }
 
     public void Dispose() { Stop(); _capture.Dispose(); }
-}
-
-/// <summary>Banner merah di tepi atas layar utama selama layar dilihat. Tidak mencuri fokus; staff bisa menghentikan.</summary>
-internal sealed class ScreenBanner : Form
-{
-    public event Action? StopClicked;
-
-    public ScreenBanner()
-    {
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        TopMost = true;
-        StartPosition = FormStartPosition.Manual;
-        BackColor = Color.FromArgb(185, 28, 28);
-        var wa = Screen.PrimaryScreen!.Bounds;
-        Size = new Size(Math.Min(560, wa.Width), 34);
-        Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top);
-        var label = new Label
-        {
-            Text = "●  IT sedang melihat layar Anda", ForeColor = Color.White, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
-            Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter
-        };
-        var stop = new Button
-        {
-            Text = "Hentikan", Dock = DockStyle.Right, Width = 90, FlatStyle = FlatStyle.Flat, ForeColor = Color.White,
-            BackColor = Color.FromArgb(127, 29, 29), Cursor = Cursors.Hand
-        };
-        stop.FlatAppearance.BorderSize = 0;
-        stop.Click += (_, _) => StopClicked?.Invoke();
-        Controls.Add(label); Controls.Add(stop);
-    }
-
-    protected override bool ShowWithoutActivation => true;
-    protected override CreateParams CreateParams
-    {
-        get { var cp = base.CreateParams; cp.ExStyle |= 0x08000000 /* NOACTIVATE */ | 0x00000080 /* TOOLWINDOW */; return cp; }
-    }
 }

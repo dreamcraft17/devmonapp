@@ -18,12 +18,8 @@ Yang dikumpulkan:
 Yang TIDAK dikumpulkan:
 • Ketikan keyboard, kamera/mikrofon, rekaman/arsip layar
 • Riwayat browsing, isi file, email, atau chat
-• Daftar aplikasi/jendela yang sedang dibuka
 
-Yang HANYA terjadi bila tim IT meminta (dan selalu terlihat oleh Anda):
-• Tim IT dapat melihat layar Anda secara langsung (live) untuk membantu masalah atau pemeriksaan. Selama itu muncul banner merah ""IT sedang melihat layar Anda"" di bagian atas layar; Anda bisa menekan ""Hentikan"" kapan saja. Sesi berhenti otomatis maksimal 5 menit dan gambar tidak disimpan.
-
-Data tersimpan di C:\ProgramData\DeviceMonitor dan dapat Anda lihat lewat menu ""Lihat status perangkat"".
+Data tersimpan di C:\ProgramData\DeviceMonitor.
 Pertanyaan: hubungi tim IT.";
 
     private const string Mac =
@@ -40,11 +36,7 @@ Yang dikumpulkan:
 Yang TIDAK dikumpulkan:
 • Ketikan keyboard, kamera/mikrofon, rekaman/arsip layar
 • Riwayat browsing, isi file, email, atau chat
-• Daftar aplikasi/jendela yang sedang dibuka
 
-Yang HANYA terjadi bila tim IT meminta (dan selalu terlihat oleh Anda):
-• Tim IT dapat melihat layar Anda secara langsung (live) untuk membantu masalah atau pemeriksaan. Selama itu muncul banner merah ""IT sedang melihat layar Anda"" di bagian atas layar; Anda bisa menekan ""Hentikan"" kapan saja. Sesi berhenti otomatis maksimal 5 menit dan gambar tidak disimpan.
-
-Data tersimpan di /Library/Application Support/DeviceMonitor dan dapat Anda lihat kapan saja lewat aplikasi ""Device Monitor Status"" di folder Applications.
+Data tersimpan di /Library/Application Support/DeviceMonitor.
 Pertanyaan: hubungi tim IT.";
 }

@@ -44,19 +44,25 @@ PLISTEOF
 
 /bin/launchctl bootstrap system "$PLIST"
 
-# Notifier (pesan dari IT di layar staff): LaunchAgent, jalan otomatis tiap login
+# Notifier (.app): pesan IT + kirim frame layar. Harus .app agar TCC Screen Recording bisa diberikan.
+NAPP="/Applications/Device Monitor Notifier.app"
+NBIN="$NAPP/Contents/MacOS/DeviceMonitorNotifier"
 NLABEL=id.devicemonitor.notifier
 NPLIST=/Library/LaunchAgents/$NLABEL.plist
 CUID=$(/usr/bin/stat -f%u /dev/console 2>/dev/null || echo 0)
 [ "$CUID" != "0" ] && /bin/launchctl bootout gui/$CUID/$NLABEL 2>/dev/null || true
-/bin/chmod 755 "$DIR/DeviceMonitorNotifier"
+/usr/bin/xattr -dr com.apple.quarantine "$NAPP" 2>/dev/null || true
+/bin/chmod 755 "$NBIN"
+# Pastikan folder data bisa dibaca user (screen.json / message.json dari agent root)
+/bin/chmod 755 "$DATA"
+/usr/bin/find "$DATA" -type f -exec /bin/chmod a+r {} \; 2>/dev/null || true
 cat > "$NPLIST" <<PLISTEOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key><string>$NLABEL</string>
-  <key>ProgramArguments</key><array><string>$DIR/DeviceMonitorNotifier</string></array>
+  <key>ProgramArguments</key><array><string>$NBIN</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>LimitLoadToSessionType</key><string>Aqua</string>

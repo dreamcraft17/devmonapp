@@ -22,6 +22,7 @@ struct Snap: Decodable {
     let uptimeSeconds: Int64?; let cpuPercent: Double?
     let memory: Mem?; let disks: [Disk]?; let battery: Batt?; let network: [Net]?
     let security: Sec?; let location: SnapLoc?
+    let appsToday: [String]?
 }
 struct DeviceRow: Decodable, Identifiable {
     let snapshot: Snap; let lastSeen: String; let offline: Bool
@@ -437,6 +438,15 @@ struct DeviceDetail: View {
                         if let b = s.battery, let p = b.chargePercent {
                             KV(k: "Baterai", v: "\(p)%" + (b.onAcPower == true ? " (mengisi/AC)" : ""))
                         }
+                    }
+                }
+                Card(title: "Aplikasi hari ini (\(s.appsToday?.count ?? 0))") {
+                    if let apps = s.appsToday, !apps.isEmpty {
+                        ForEach(apps, id: \.self) { name in
+                            Text(name).font(.callout)
+                        }
+                    } else {
+                        Text("Belum ada data aplikasi hari ini.").foregroundStyle(.secondary)
                     }
                 }
                 Card(title: "Lokasi — perkiraan dari IP publik, setingkat kota (bukan GPS)") {

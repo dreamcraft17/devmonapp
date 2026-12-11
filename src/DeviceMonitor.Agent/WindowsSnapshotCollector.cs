@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Management;
 using System.Net.NetworkInformation;
 using System.Reflection;
@@ -9,7 +10,7 @@ namespace DeviceMonitor.Agent;
 
 /// <summary>
 /// Mengumpulkan metadata kesehatan perangkat lewat WMI dan API .NET standar.
-/// Sengaja TIDAK mengumpulkan: keystroke, screenshot, riwayat browsing, isi file/email, daftar proses/jendela aktif.
+/// Sengaja TIDAK mengumpulkan: keystroke, rekaman/arsip layar, riwayat browsing, isi file/email.
 /// Tiap bagian dibungkus try/catch: satu sumber gagal tidak membatalkan snapshot.
 /// </summary>
 [SupportedOSPlatform("windows")]
@@ -49,8 +50,33 @@ public sealed class WindowsSnapshotCollector : ISnapshotCollector
             Disks = Disks(),
             Battery = Battery(),
             Network = Network(),
-            Security = Security()
+            Security = Security(),
+            AppsToday = AppsTodayTracker.Merge(RunningGuiApps())
         };
+    }
+
+    /// <summary>Proses yang punya jendela utama (= aplikasi yang sedang/pernah dibuka di sesi desktop).</summary>
+    private IEnumerable<string> RunningGuiApps()
+    {
+        var names = new List<string>();
+        try
+        {
+            foreach (var p in Process.GetProcesses())
+            {
+                try
+                {
+                    if (p.MainWindowHandle == IntPtr.Zero) continue;
+                    string? label = null;
+                    try { label = p.MainModule?.FileVersionInfo.FileDescription; } catch { /* akses modul ditolak */ }
+                    if (string.IsNullOrWhiteSpace(label)) label = p.ProcessName;
+                    if (!string.IsNullOrWhiteSpace(label)) names.Add(label);
+                }
+                catch { /* proses hilang di tengah jalan */ }
+                finally { p.Dispose(); }
+            }
+        }
+        catch (Exception ex) { _log.LogDebug(ex, "Gagal membaca aplikasi GUI"); }
+        return names;
     }
 
     private double? Cpu()

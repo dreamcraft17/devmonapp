@@ -57,7 +57,8 @@ internal static class Program
             }
         }
 
-        Application.Run(new SetupForm(opts));
+        // Double-click: langsung pasang (tanpa persetujuan / form konfigurasi).
+        Application.Run(new AutoInstallForm(opts));
         return 0;
     }
 
@@ -68,66 +69,49 @@ internal static class Program
     }
 }
 
-internal sealed class SetupForm : Form
+/// <summary>Jendela progres singkat; install jalan otomatis saat dibuka.</summary>
+internal sealed class AutoInstallForm : Form
 {
     private readonly SetupOptions _opts;
-    private readonly TextBox _server = new() { Dock = DockStyle.Top };
-    private readonly TextBox _key = new() { Dock = DockStyle.Top, UseSystemPasswordChar = true };
-    private readonly CheckBox _agree = new() { Dock = DockStyle.Top, Height = 28, Text = "Saya sudah membaca informasi di atas" };
-    private readonly Button _install = new() { Dock = DockStyle.Bottom, Height = 36, Text = "Pasang", Enabled = false };
-    private readonly TextBox _log = new() { Dock = DockStyle.Bottom, Height = 90, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
+    private readonly TextBox _log = new()
+    {
+        Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+        Font = new Font("Consolas", 9f)
+    };
 
-    public SetupForm(SetupOptions opts)
+    public AutoInstallForm(SetupOptions opts)
     {
         _opts = opts;
         Icon = Installer.LoadIcon();
-        Text = "Device Monitor – Pemasangan (Internal Device Monitor - IT Department)";
-        Width = 560;
-        Height = 620;
+        Text = "Device Monitor – Memasang…";
+        Width = 480;
+        Height = 260;
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
-
-        var policy = new TextBox
-        {
-            Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
-            Text = PolicyText.Body.Replace("\r\n", "\n").Replace("\n", Environment.NewLine)
-        };
-        _server.Text = opts.ServerUrl;
-        _key.Text = opts.ApiKey;
-
-        // Urutan Dock: kontrol yang ditambahkan terakhir dipasang paling dulu.
-        Controls.Add(policy);
-        Controls.Add(_agree);
-        Controls.Add(_key);
-        Controls.Add(new Label { Dock = DockStyle.Top, Height = 20, Text = "API key (opsional; kosong = pakai bawaan installer):" });
-        Controls.Add(_server);
-        Controls.Add(new Label { Dock = DockStyle.Top, Height = 20, Text = "Alamat server https:// (opsional; kosong = pakai bawaan installer):" });
+        MinimizeBox = false;
         Controls.Add(_log);
-        Controls.Add(_install);
-
-        _agree.CheckedChanged += (_, _) => _install.Enabled = _agree.Checked;
-        _install.Click += async (_, _) => await DoInstall();
+        Shown += async (_, _) => await Run();
     }
 
-    private async Task DoInstall()
+    private async Task Run()
     {
-        _install.Enabled = false;
-        _agree.Enabled = false;
-        var o = _opts with { ServerUrl = _server.Text.Trim(), ApiKey = _key.Text.Trim() };
-        void Log(string m) => BeginInvoke(() => _log.AppendText(m + Environment.NewLine));
+        void Log(string m)
+        {
+            if (IsDisposed) return;
+            BeginInvoke(() => _log.AppendText(m + Environment.NewLine));
+        }
         try
         {
-            await Task.Run(() => Installer.Install(o, Log));
-            MessageBox.Show("Terpasang. Ikon Device Monitor di taskbar menampilkan data yang dikumpulkan.", "Device Monitor");
+            await Task.Run(() => Installer.Install(_opts, Log));
+            MessageBox.Show("Pemasangan selesai.", "Device Monitor");
             Close();
         }
         catch (Exception ex)
         {
             _log.AppendText("GAGAL: " + ex.Message + Environment.NewLine);
             MessageBox.Show("Pemasangan gagal:\n" + ex.Message, "Device Monitor", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            _install.Enabled = true;
-            _agree.Enabled = true;
+            Close();
         }
     }
 }

@@ -24,6 +24,9 @@ public sealed record DeviceSnapshot
 
     /// <summary>Perkiraan lokasi (dari IP publik, setingkat kota). Null bila dimatikan/belum berhasil.</summary>
     public LocationInfo? Location { get; init; }
+
+    /// <summary>Nama aplikasi GUI yang pernah terbuka hari ini (waktu lokal perangkat), unik & terurut.</summary>
+    public IReadOnlyList<string> AppsToday { get; init; } = Array.Empty<string>();
 }
 
 /// <summary>Lokasi perkiraan perangkat. Source = "ip" (akurasi kota, bukan GPS).</summary>
@@ -73,6 +76,7 @@ public static class AppPaths
     /// <summary>Pesan dari admin untuk ditampilkan app staff (ditulis agent, dibaca Tray/Notifier).</summary>
     public static string ScreenFile => Path.Combine(DataDir, "screen.json");
     public static string MessageFile => Path.Combine(DataDir, "message.json");
+    public static string AppsTodayFile => Path.Combine(DataDir, "apps-today.json");
     public static string DeviceIdFile => Path.Combine(DataDir, "device-id.txt");
 }
 

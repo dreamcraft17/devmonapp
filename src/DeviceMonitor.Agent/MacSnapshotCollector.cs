@@ -60,8 +60,31 @@ public sealed class MacSnapshotCollector : ISnapshotCollector
             Disks = Disks(),
             Battery = Battery(),
             Network = Network(),
-            Security = Security()
+            Security = Security(),
+            AppsToday = AppsTodayTracker.Merge(RunningGuiApps())
         };
+    }
+
+    /// <summary>Aplikasi non-background milik user console (System Events). Fallback: nama proses dari ps.</summary>
+    private IEnumerable<string> RunningGuiApps()
+    {
+        var user = ConsoleUser();
+        if (!string.IsNullOrEmpty(user))
+        {
+            // Jalankan sebagai user login supaya System Events melihat sesi desktop-nya.
+            var script = "tell application \"System Events\" to get name of every process whose background only is false";
+            var o = Cmd.Run("/usr/bin/sudo", "-n", "-u", user, "/usr/bin/osascript", "-e", script);
+            if (!string.IsNullOrWhiteSpace(o))
+            {
+                return o.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            }
+        }
+
+        // Fallback kasar: proses dengan nama kapital (banyak app GUI) — tetap difilter noise di tracker.
+        var ps = Cmd.Run("/bin/ps", "-axc", "-o", "comm=");
+        if (string.IsNullOrWhiteSpace(ps)) return Array.Empty<string>();
+        return ps.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(n => n.Length > 1 && char.IsUpper(n[0]));
     }
 
     private (string?, string?) ReadHardware()

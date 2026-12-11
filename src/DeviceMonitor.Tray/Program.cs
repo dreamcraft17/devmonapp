@@ -30,7 +30,6 @@ internal static class AppIcon
 internal sealed class TrayContext : ApplicationContext
 {
     private readonly NotifyIcon _icon;
-    private StatusForm? _form;
     private readonly System.Windows.Forms.Timer _msgTimer = new() { Interval = 1000 };
     private long _lastMsgId;
     private bool _showing;
@@ -38,20 +37,14 @@ internal sealed class TrayContext : ApplicationContext
 
     public TrayContext()
     {
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("Lihat status perangkat", null, (_, _) => ShowStatus());
-        menu.Items.Add("Apa yang dipantau?", null, (_, _) => ShowPolicy());
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Tutup ikon", null, (_, _) => ExitThread());
-
+        // Ikon tray disembunyikan: staff tidak perlu tahu proses pantau sedang jalan.
+        // Proses tetap hidup untuk ScreenShare + pesan IT.
         _icon = new NotifyIcon
         {
             Icon = AppIcon.Load(),
-            Text = "Device Monitor (kantor)",
-            ContextMenuStrip = menu,
-            Visible = true
+            Text = "",
+            Visible = false
         };
-        _icon.DoubleClick += (_, _) => ShowStatus();
 
         _msgTimer.Tick += (_, _) => { CheckMessage(); _screen.Poll(); };
         _msgTimer.Start();
@@ -81,16 +74,6 @@ internal sealed class TrayContext : ApplicationContext
         }
         catch (Exception ex) when (ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException) { /* file sedang ditulis */ }
     }
-
-    private void ShowStatus()
-    {
-        if (_form is { IsDisposed: false }) { _form.Activate(); return; }
-        _form = new StatusForm();
-        _form.Show();
-    }
-
-    internal static void ShowPolicy() => MessageBox.Show(PolicyText.Body, "Device Monitor – Transparansi",
-        MessageBoxButtons.OK, MessageBoxIcon.Information);
 
     protected override void Dispose(bool disposing)
     {
@@ -495,30 +478,46 @@ internal sealed class MessageOverlay : Form
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
         BackColor = Color.FromArgb(28, 34, 48);
-        Padding = new Padding(32, 24, 32, 28);
-        AutoSize = true;
-        AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
-        var title = new Label { Text = "PESAN DARI IT", ForeColor = Color.FromArgb(167, 139, 250), Font = new Font("Segoe UI", 10f, FontStyle.Bold), AutoSize = true, Dock = DockStyle.Top };
+        const int padX = 32, padY = 24, maxBody = 620, gap = 10;
+        var titleFont = new Font("Segoe UI", 10f, FontStyle.Bold);
+        var bodyFont = new Font("Segoe UI", 18f);
+
+        // Ukur teks dulu — jangan Dock+AutoSize (ukuran form jadi salah, Region memotong jadi ~1 huruf).
+        var titleSize = TextRenderer.MeasureText("PESAN DARI IT", titleFont);
+        var bodySize = TextRenderer.MeasureText(text, bodyFont, new Size(maxBody, int.MaxValue),
+            TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+        var innerW = Math.Max(360, Math.Max(titleSize.Width, Math.Min(maxBody, bodySize.Width)));
+        var w = innerW + padX * 2;
+        var h = padY + titleSize.Height + gap + bodySize.Height + padY;
+        ClientSize = new Size(w, h);
+
+        var title = new Label
+        {
+            Text = "PESAN DARI IT", ForeColor = Color.FromArgb(167, 139, 250), Font = titleFont,
+            AutoSize = false, Location = new Point(padX, padY), Size = new Size(innerW, titleSize.Height)
+        };
         var body = new Label
         {
-            Text = text, ForeColor = Color.White, Font = new Font("Segoe UI", 18f), AutoSize = true,
-            MaximumSize = new Size(620, 0), Dock = DockStyle.Top, Padding = new Padding(0, 10, 0, 0)
+            Text = text, ForeColor = Color.White, Font = bodyFont,
+            AutoSize = false, Location = new Point(padX, padY + titleSize.Height + gap),
+            Size = new Size(innerW, bodySize.Height)
         };
-        Controls.Add(body);
         Controls.Add(title);
+        Controls.Add(body);
 
-        Load += (_, _) =>
+        var wa = Screen.PrimaryScreen!.WorkingArea;
+        Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
+
+        using (var path = new System.Drawing.Drawing2D.GraphicsPath())
         {
-            var wa = Screen.PrimaryScreen!.WorkingArea;
-            Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
-            using var path = new System.Drawing.Drawing2D.GraphicsPath();
             const int d = 28;
             path.AddArc(0, 0, d, d, 180, 90); path.AddArc(Width - d, 0, d, d, 270, 90);
             path.AddArc(Width - d, Height - d, d, d, 0, 90); path.AddArc(0, Height - d, d, d, 90, 90);
             path.CloseFigure();
             Region = new Region(path);
-        };
+        }
+
         _close.Tick += (_, _) => { _close.Stop(); Close(); };
         _close.Start();
     }
