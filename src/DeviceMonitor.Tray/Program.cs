@@ -506,17 +506,22 @@ internal sealed class MessageOverlay : Form
         Controls.Add(title);
         Controls.Add(body);
 
-        var wa = Screen.PrimaryScreen!.WorkingArea;
-        Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
-
-        using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+        // Posisi + Region dihitung saat Load (bukan di constructor): WinForms bisa auto-scale form
+        // sesuai DPI layar setelah constructor jalan tapi sebelum Load, jadi Width/Height di sini bisa
+        // beda dari ukuran akhir di layar — Region yang dibuat lebih awal jadi tidak match, bikin
+        // overlay tampil kepotong habis (tak kelihatan sama sekali) di layar ber-DPI scaling non-100%.
+        Load += (_, _) =>
         {
+            var wa = Screen.PrimaryScreen!.WorkingArea;
+            Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
+
+            using var path = new System.Drawing.Drawing2D.GraphicsPath();
             const int d = 28;
             path.AddArc(0, 0, d, d, 180, 90); path.AddArc(Width - d, 0, d, d, 270, 90);
             path.AddArc(Width - d, Height - d, d, d, 0, 90); path.AddArc(0, Height - d, d, d, 90, 90);
             path.CloseFigure();
             Region = new Region(path);
-        }
+        };
 
         _close.Tick += (_, _) => { _close.Stop(); Close(); };
         _close.Start();

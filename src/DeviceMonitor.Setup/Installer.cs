@@ -111,7 +111,7 @@ public static class Installer
         {
             un.SetValue("DisplayName", "Device Monitor");
             un.SetValue("DisplayIcon", iconPath);
-            un.SetValue("DisplayVersion", "0.1.0");
+            un.SetValue("DisplayVersion", "0.2.0");
             un.SetValue("Publisher", "IT Kantor");
             un.SetValue("InstallLocation", InstallDir);
             un.SetValue("UninstallString", $"\"{setupCopy}\" /uninstall");
