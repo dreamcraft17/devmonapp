@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>DeviceMonitor-Setup</AssemblyName>
+    <Version>0.1.0</Version>
+    <ApplicationIcon>..\..\assets\icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- payload.zip dibuat oleh scripts/publish.sh (agent + tray, self-contained). -->
+    <EmbeddedResource Include="payload.zip" LogicalName="payload.zip" />
+    <EmbeddedResource Include="..\..\assets\icon.ico" LogicalName="icon.ico" />
+    <ProjectReference Include="..\DeviceMonitor.Core\DeviceMonitor.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,22 @@
+Device Monitor memantau KESEHATAN perangkat kantor milik perusahaan.
+
+YANG DIKUMPULKAN
+• Nama perangkat, model, nomor seri, versi macOS
+• Nama akun macOS yang sedang login
+• Pemakaian CPU, RAM, ruang disk, kondisi baterai, lama menyala
+• Adaptor jaringan aktif (nama & alamat MAC)
+• Perkiraan lokasi perangkat (dari alamat IP publik, setingkat kota; bukan GPS) untuk pengamanan aset perusahaan
+• Status keamanan: FileVault, Firewall, SIP, Gatekeeper
+
+YANG TIDAK DIKUMPULKAN
+• Ketikan keyboard, kamera/mikrofon, rekaman/arsip layar
+• Riwayat browsing, isi file, email, atau chat
+• Daftar aplikasi/jendela yang sedang dibuka
+
+HANYA BILA TIM IT MEMINTA (dan selalu terlihat oleh Anda)
+• Tim IT dapat melihat layar Anda secara langsung (live) untuk membantu masalah atau pemeriksaan. Selama itu muncul banner merah "IT sedang melihat layar Anda" di atas layar; Anda bisa menekan "Hentikan" kapan saja. Sesi berhenti otomatis maksimal 5 menit dan gambar tidak disimpan.
+• macOS akan meminta izin "Screen Recording" untuk Device Monitor; tanpa izin itu, layar tidak bisa dilihat.
+
+Anda bisa melihat data yang terkumpul kapan saja lewat aplikasi "Device Monitor Status" di folder Applications.
+Dengan melanjutkan pemasangan, Anda menyatakan sudah membaca informasi ini.
+Pertanyaan: hubungi tim IT.

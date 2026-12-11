@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Device Monitor — Admin</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1c2230; --mute:#6b7385; --line:#e3e6ec; --ok:#17803d; --bad:#b42318; --warn:#b45309; --accent:#2457d6; }
+  * { box-sizing:border-box }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink) }
+  header { display:flex; align-items:center; gap:16px; padding:14px 24px; background:var(--card); border-bottom:1px solid var(--line) }
+  header h1 { font-size:16px; margin:0; flex:1 }
+  .stat { color:var(--mute) } .stat b { color:var(--ink) }
+  main { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:16px; padding:16px 24px }
+  @media (max-width:1000px){ main{grid-template-columns:1fr} }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden }
+  .card h2 { font-size:13px; margin:0; padding:12px 16px; border-bottom:1px solid var(--line); color:var(--mute); text-transform:uppercase; letter-spacing:.04em }
+  table { width:100%; border-collapse:collapse }
+  th,td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:middle }
+  th { font-size:12px; color:var(--mute); font-weight:600 }
+  tbody tr { cursor:pointer } tbody tr:hover { background:#f0f3fa } tbody tr.sel { background:#e6edfc }
+  .badge { display:inline-block; padding:1px 7px; border-radius:99px; font-size:11px; font-weight:600; margin:1px 2px 1px 0 }
+  .b-ok { background:#e3f4e9; color:var(--ok) } .b-bad { background:#fde8e6; color:var(--bad) } .b-na { background:#eceef2; color:var(--mute) }
+  .b-off { background:#fdf0dc; color:var(--warn) }
+  #map { height:380px } 
+  #detail { padding:12px 16px; color:var(--mute) } #detail b { color:var(--ink) }
+  ol { margin:0; padding:0 16px 12px 36px; max-height:200px; overflow:auto } ol li { padding:2px 0 }
+  .empty { padding:24px; text-align:center; color:var(--mute) }
+</style>
+</head>
+<body>
+<header>
+  <h1>Internal Device Monitor — Admin</h1>
+  <span class="stat" id="stat"></span>
+</header>
+<main>
+  <section class="card">
+    <h2>Perangkat</h2>
+    <table>
+      <thead><tr><th>Nama</th><th>Pengguna</th><th>OS</th><th>Keamanan</th><th>Terakhir terlihat</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden>Belum ada perangkat yang melapor.</div>
+  </section>
+  <section class="card">
+    <h2>Lokasi (perkiraan dari IP publik, setingkat kota)</h2>
+    <div id="map"></div>
+    <div id="detail">Pilih perangkat di tabel.</div>
+    <ol id="hist"></ol>
+  </section>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const OFFLINE_NOTE = true;
+const $ = id => document.getElementById(id);
+const map = L.map('map').setView([-2.5, 118], 4);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap' }).addTo(map);
+const layer = L.layerGroup().addTo(map);
+let devices = [], selected = null;
+
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  for (const k of kids) e.append(k);
+  return e;
+}
+function badge(label, v) {
+  return el('span', { className: 'badge ' + (v === true ? 'b-ok' : v === false ? 'b-bad' : 'b-na'), textContent: label });
+}
+function ago(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 90) return 'baru saja';
+  if (s < 5400) return Math.round(s / 60) + ' mnt lalu';
+  if (s < 129600) return Math.round(s / 3600) + ' jam lalu';
+  return Math.round(s / 86400) + ' hari lalu';
+}
+function secBadges(sec, os) {
+  const mac = /mac|darwin/i.test(os);
+  const out = [badge(mac ? 'FileVault' : 'BitLocker', sec.diskEncryptionOn), badge('Firewall', sec.firewallEnabled)];
+  if (!mac) out.push(badge('Defender', sec.defenderEnabled));
+  return out;
+}
+
+async function api(path) {
+  const r = await fetch(path, { credentials: 'same-origin' });
+  if (!r.ok) throw new Error(path + ' ' + r.status);
+  return r.json();
+}
+
+function render() {
+  const rows = $('rows');
+  rows.replaceChildren();
+  $('empty').hidden = devices.length > 0;
+  for (const d of devices) {
+    const s = d.snapshot;
+    const tr = el('tr', { className: s.deviceId === selected ? 'sel' : '' },
+      el('td', {}, el('b', { textContent: s.machineName }), el('div', { className: 'stat', textContent: [s.manufacturer, s.model].filter(Boolean).join(' ') })),
+      el('td', { textContent: s.loggedInUser || '—' }),
+      el('td', { textContent: s.osDescription }),
+      el('td', {}, ...secBadges(s.security, s.osDescription)),
+      el('td', {}, el('span', { textContent: ago(d.lastSeen) + ' ' }), d.offline ? el('span', { className: 'badge b-off', textContent: 'OFFLINE' }) : ''));
+    tr.onclick = () => select(s.deviceId);
+    rows.append(tr);
+  }
+  const off = devices.filter(d => d.offline).length;
+  const risk = devices.filter(d => d.snapshot.security.diskEncryptionOn === false || d.snapshot.security.firewallEnabled === false).length;
+  $('stat').replaceChildren(el('b', { textContent: devices.length }), ' perangkat · ', el('b', { textContent: off }), ' offline · ', el('b', { textContent: risk }), ' perlu perhatian');
+}
+
+async function select(id) {
+  selected = id;
+  render();
+  const d = devices.find(x => x.snapshot.deviceId === id);
+  const locs = await api(`/api/devices/${encodeURIComponent(id)}/locations`);
+  layer.clearLayers();
+  const hist = $('hist'); hist.replaceChildren();
+  $('detail').replaceChildren(el('b', { textContent: d.snapshot.machineName }),
+    ` — ${locs.length} catatan lokasi` + (d.offline ? ' · tidak terlihat sejak ' + new Date(d.lastSeen).toLocaleString('id-ID') : ''));
+  if (!locs.length) return;
+  const pts = locs.map(l => [l.lat, l.lon]);
+  L.polyline(pts, { color: '#2457d6', weight: 2, opacity: .5, dashArray: '4 6' }).addTo(layer);
+  locs.forEach((l, i) => {
+    const label = [l.city, l.region, l.country].filter(Boolean).join(', ') || 'tidak diketahui';
+    const when = new Date(l.collectedAt).toLocaleString('id-ID');
+    L.circleMarker([l.lat, l.lon], { radius: i === 0 ? 9 : 5, color: i === 0 ? '#b42318' : '#2457d6', fillOpacity: .8 })
+      .bindPopup(`${label}<br>${when}`.replace(/</g, '&lt;').replace(/&lt;br>/, '<br>')).addTo(layer);
+    hist.append(el('li', { textContent: `${when} — ${label}${l.publicIp ? ' (' + l.publicIp + ')' : ''}` }));
+  });
+  map.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: 11 });
+}
+
+async function refresh() {
+  try { devices = await api('/api/devices'); render(); } catch (e) { console.error(e); }
+}
+refresh(); setInterval(refresh, 30000);
+</script>
+</body>
+</html>

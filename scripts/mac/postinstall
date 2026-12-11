@@ -1,0 +1,70 @@
+#!/bin/sh
+# Dijalankan installer macOS sebagai root setelah berkas disalin.
+set -e
+DIR=/usr/local/devicemonitor
+LABEL=id.devicemonitor.agent
+PLIST=/Library/LaunchDaemons/$LABEL.plist
+DATA="/Library/Application Support/DeviceMonitor"
+
+# Hentikan versi lama bila ada
+/bin/launchctl bootout system/$LABEL 2>/dev/null || true
+
+# Pilih binary sesuai arsitektur CPU (Apple Silicon = 1)
+if [ "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then KEEP=arm64; else KEEP=x64; fi
+mv -f "$DIR/$KEEP/DeviceMonitor.Agent" "$DIR/DeviceMonitor.Agent"
+rm -rf "$DIR/arm64" "$DIR/x64"
+
+/usr/sbin/chown -R root:wheel "$DIR"
+/bin/chmod 755 "$DIR" "$DIR/DeviceMonitor.Agent" "$DIR/uninstall.sh"
+/bin/chmod 644 "$DIR/appsettings.json"
+/usr/bin/xattr -dr com.apple.quarantine "$DIR" 2>/dev/null || true
+
+# Folder data: root menulis, semua user boleh membaca (transparansi)
+/bin/mkdir -p "$DATA"
+/usr/sbin/chown root:wheel "$DATA"
+/bin/chmod 755 "$DATA"
+
+cat > "$PLIST" <<PLISTEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array><string>$DIR/DeviceMonitor.Agent</string></array>
+  <key>WorkingDirectory</key><string>$DIR</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/var/log/devicemonitor.log</string>
+  <key>StandardErrorPath</key><string>/var/log/devicemonitor.log</string>
+</dict>
+</plist>
+PLISTEOF
+/usr/sbin/chown root:wheel "$PLIST"
+/bin/chmod 644 "$PLIST"
+
+/bin/launchctl bootstrap system "$PLIST"
+
+# Notifier (pesan dari IT di layar staff): LaunchAgent, jalan otomatis tiap login
+NLABEL=id.devicemonitor.notifier
+NPLIST=/Library/LaunchAgents/$NLABEL.plist
+CUID=$(/usr/bin/stat -f%u /dev/console 2>/dev/null || echo 0)
+[ "$CUID" != "0" ] && /bin/launchctl bootout gui/$CUID/$NLABEL 2>/dev/null || true
+/bin/chmod 755 "$DIR/DeviceMonitorNotifier"
+cat > "$NPLIST" <<PLISTEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$NLABEL</string>
+  <key>ProgramArguments</key><array><string>$DIR/DeviceMonitorNotifier</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>
+</dict>
+</plist>
+PLISTEOF
+/usr/sbin/chown root:wheel "$NPLIST"
+/bin/chmod 644 "$NPLIST"
+# Bila ada staff yang sedang login, langsung jalankan tanpa menunggu login berikutnya
+[ "$CUID" != "0" ] && /bin/launchctl bootstrap gui/$CUID "$NPLIST" 2>/dev/null || true
+exit 0

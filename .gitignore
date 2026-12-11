@@ -1,0 +1,13 @@
+[Bb]in/
+[Oo]bj/
+.DS_Store
+*.user
+*.suo
+
+# Build output artifacts and installers (regenerate with scripts/publish*.sh)
+dist/*.exe
+dist/*.pkg
+dist/*.zip
+dist/payload/
+dist/setup/
+dist/mac/
