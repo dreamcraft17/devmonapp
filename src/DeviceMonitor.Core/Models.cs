@@ -29,9 +29,9 @@ public sealed record DeviceSnapshot
     public IReadOnlyList<string> AppsToday { get; init; } = Array.Empty<string>();
 }
 
-/// <summary>Lokasi perkiraan perangkat. Source = "ip" (akurasi kota, bukan GPS).</summary>
+/// <summary>Lokasi perkiraan perangkat. Source = "ip" (akurasi kota) atau "wifi"/"gps"/"device" (dari layanan lokasi perangkat, ~puluhan meter).</summary>
 public sealed record LocationInfo(string? PublicIp, string? City, string? Region, string? Country,
-    double? Latitude, double? Longitude, string? Isp, string Source, DateTimeOffset LocatedAt);
+    double? Latitude, double? Longitude, string? Isp, string Source, DateTimeOffset LocatedAt, double? AccuracyMeters = null);
 
 public sealed record MemoryInfo(long TotalMb, long FreeMb);
 
@@ -77,6 +77,12 @@ public static class AppPaths
     public static string ScreenFile => Path.Combine(DataDir, "screen.json");
     public static string MessageFile => Path.Combine(DataDir, "message.json");
     public static string AppsTodayFile => Path.Combine(DataDir, "apps-today.json");
+    /// <summary>Windows: sampel aplikasi GUI per pengguna, ditulis Tray (sesi desktop), dibaca agent (service, Session 0).</summary>
+    public static string AppsSampleFile(string user) => Path.Combine(DataDir, $"apps-sample-{user}.json");
+    public const string AppsSampleGlob = "apps-sample-*.json";
+    /// <summary>Windows: posisi presisi dari layanan lokasi OS, ditulis Tray (sesi user), dibaca agent.</summary>
+    public static string LocationSampleFile(string user) => Path.Combine(DataDir, $"location-{user}.json");
+    public const string LocationSampleGlob = "location-*.json";
     public static string DeviceIdFile => Path.Combine(DataDir, "device-id.txt");
 }
 

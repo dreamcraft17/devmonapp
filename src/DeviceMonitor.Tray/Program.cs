@@ -34,6 +34,8 @@ internal sealed class TrayContext : ApplicationContext
     private long _lastMsgId;
     private bool _showing;
     private readonly ScreenShare _screen = new();
+    private readonly AppSampler _apps = new();
+    private readonly LocationSampler _loc = new();
 
     public TrayContext()
     {
@@ -48,6 +50,8 @@ internal sealed class TrayContext : ApplicationContext
 
         _msgTimer.Tick += (_, _) => { CheckMessage(); _screen.Poll(); };
         _msgTimer.Start();
+        _apps.Start();
+        _loc.Start();
     }
 
     /// <summary>Pesan dari admin (ditulis agent ke message.json) tampil di tengah layar selama 5 detik.</summary>
@@ -68,16 +72,29 @@ internal sealed class TrayContext : ApplicationContext
             _lastMsgId = id;
             if (string.IsNullOrWhiteSpace(text)) return;
             _showing = true;
-            var f = new MessageOverlay(text!);
-            f.FormClosed += (_, _) => _showing = false;
-            f.Show();
+            try
+            {
+                TrayLog.Write($"Menampilkan pesan id {id}");
+                var f = new MessageOverlay(text!);
+                f.FormClosed += (_, _) => _showing = false;
+                f.Show();
+            }
+            catch (Exception ex)
+            {
+                _showing = false; // jangan sampai satu kegagalan menghentikan semua pesan berikutnya
+                TrayLog.Write("Gagal menampilkan pesan: " + ex);
+            }
         }
-        catch (Exception ex) when (ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException) { /* file sedang ditulis */ }
+        catch (Exception ex) when (ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            // file sedang ditulis / belum terbaca; coba lagi siklus berikutnya
+            if (ex is UnauthorizedAccessException) TrayLog.Write("message.json tidak bisa dibaca: " + ex.Message);
+        }
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _screen.Dispose(); _msgTimer.Dispose(); _icon.Visible = false; _icon.Dispose(); }
+        if (disposing) { _loc.Dispose(); _apps.Dispose(); _screen.Dispose(); _msgTimer.Dispose(); _icon.Visible = false; _icon.Dispose(); }
         base.Dispose(disposing);
     }
 }

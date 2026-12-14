@@ -55,27 +55,31 @@ public sealed class WindowsSnapshotCollector : ISnapshotCollector
         };
     }
 
-    /// <summary>Proses yang punya jendela utama (= aplikasi yang sedang/pernah dibuka di sesi desktop).</summary>
+    /// <summary>
+    /// Aplikasi GUI yang terbuka. Service berjalan di Session 0 sehingga tidak bisa melihat jendela di desktop pengguna
+    /// (MainWindowHandle selalu 0); karena itu daftar diambil dari sampel yang ditulis Tray di sesi pengguna.
+    /// </summary>
     private IEnumerable<string> RunningGuiApps()
     {
         var names = new List<string>();
         try
         {
-            foreach (var p in Process.GetProcesses())
+            if (!Directory.Exists(AppPaths.DataDir)) return names;
+            foreach (var file in Directory.EnumerateFiles(AppPaths.DataDir, AppPaths.AppsSampleGlob))
             {
                 try
                 {
-                    if (p.MainWindowHandle == IntPtr.Zero) continue;
-                    string? label = null;
-                    try { label = p.MainModule?.FileVersionInfo.FileDescription; } catch { /* akses modul ditolak */ }
-                    if (string.IsNullOrWhiteSpace(label)) label = p.ProcessName;
-                    if (!string.IsNullOrWhiteSpace(label)) names.Add(label);
+                    // Abaikan sampel basi (Tray tidak jalan / pengguna sudah logout).
+                    if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromMinutes(3)) continue;
+                    using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+                    if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array) continue;
+                    foreach (var e in doc.RootElement.EnumerateArray())
+                        if (e.GetString() is { Length: > 0 } n) names.Add(n);
                 }
-                catch { /* proses hilang di tengah jalan */ }
-                finally { p.Dispose(); }
+                catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { }
             }
         }
-        catch (Exception ex) { _log.LogDebug(ex, "Gagal membaca aplikasi GUI"); }
+        catch (Exception ex) { _log.LogDebug(ex, "Gagal membaca sampel aplikasi GUI"); }
         return names;
     }
 
