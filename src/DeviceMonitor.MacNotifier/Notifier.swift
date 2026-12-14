@@ -68,6 +68,7 @@ final class ScreenShare {
     private var url = "", key = "", topic = ""
     private var expires = Date.distantPast
     private var busy = false
+    private var thumb = false   // "dinding layar": gambar kecil, lebih jarang
 
     func poll() {
         if let data = try? Data(contentsOf: screenURL),
@@ -76,7 +77,7 @@ final class ScreenShare {
            let u = o["url"] as? String, let k = o["key"] as? String, let t = o["topic"] as? String,
            let e = o["expiresUtc"] as? String, let exp = ShareDate.parse(e),
            exp > Date() {
-            if activeId != id { url = u; key = k; topic = t; expires = exp; activeId = id; start() }
+            if activeId != id { url = u; key = k; topic = t; expires = exp; activeId = id; thumb = (o["mode"] as? String) == "thumb"; start() }
             return
         }
         stop()
@@ -84,7 +85,7 @@ final class ScreenShare {
 
     private func start() {
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in self?.sendFrame() }
+        timer = Timer.scheduledTimer(withTimeInterval: thumb ? 3.0 : 2.5, repeats: true) { [weak self] _ in self?.sendFrame() }
         // Kirim frame pertama segera, jangan tunggu 2,5 dtk.
         sendFrame()
     }
@@ -99,7 +100,7 @@ final class ScreenShare {
         if Date() >= expires { stop(); return }
         busy = true
         Task {
-            let img = await Self.captureJpeg()
+            let img = await Self.captureJpeg(thumb: self.thumb)
             guard let img, !img.isEmpty else {
                 await MainActor.run { self.busy = false }
                 return
@@ -123,22 +124,22 @@ final class ScreenShare {
     }
 
     /// ScreenCaptureKit (macOS 13+) dengan fallback CGDisplayCreateImage.
-    private static func captureJpeg() async -> String? {
-        if let img = await captureSC(), let b64 = jpegBase64(img) { return b64 }
-        if CGPreflightScreenCaptureAccess(), let full = CGDisplayCreateImage(CGMainDisplayID()), let b64 = jpegBase64(full) {
+    private static func captureJpeg(thumb: Bool) async -> String? {
+        if let img = await captureSC(thumb: thumb), let b64 = jpegBase64(img, thumb: thumb) { return b64 }
+        if CGPreflightScreenCaptureAccess(), let full = CGDisplayCreateImage(CGMainDisplayID()), let b64 = jpegBase64(full, thumb: thumb) {
             return b64
         }
         return nil
     }
 
-    private static func captureSC() async -> CGImage? {
+    private static func captureSC(thumb: Bool) async -> CGImage? {
         guard #available(macOS 14.0, *) else { return nil }
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard let display = content.displays.first else { return nil }
             let filter = SCContentFilter(display: display, excludingWindows: [])
             let config = SCStreamConfiguration()
-            let scale = min(1.0, 1280.0 / Double(display.width))
+            let scale = min(1.0, (thumb ? 480.0 : 1280.0) / Double(display.width))
             config.width = max(1, Int(Double(display.width) * scale))
             config.height = max(1, Int(Double(display.height) * scale))
             config.showsCursor = true
@@ -149,8 +150,8 @@ final class ScreenShare {
         }
     }
 
-    private static func jpegBase64(_ full: CGImage) -> String? {
-        let scale = min(1.0, 1280.0 / Double(full.width))
+    private static func jpegBase64(_ full: CGImage, thumb: Bool) -> String? {
+        let scale = min(1.0, (thumb ? 480.0 : 1280.0) / Double(full.width))
         let w = max(1, Int(Double(full.width) * scale)), h = max(1, Int(Double(full.height) * scale))
         let image: CGImage
         if w == full.width && h == full.height {
@@ -166,8 +167,8 @@ final class ScreenShare {
             return nil
         }
         let rep = NSBitmapImageRep(cgImage: image)
-        for q in [0.55, 0.4, 0.28] {
-            if let d = rep.representation(using: .jpeg, properties: [.compressionFactor: q]), d.count < 200_000 || q == 0.28 {
+        for q in (thumb ? [0.45, 0.32, 0.22] : [0.55, 0.4, 0.28]) {
+            if let d = rep.representation(using: .jpeg, properties: [.compressionFactor: q]), d.count < (thumb ? 40_000 : 200_000) || q == (thumb ? 0.22 : 0.28) {
                 return d.base64EncodedString()
             }
         }

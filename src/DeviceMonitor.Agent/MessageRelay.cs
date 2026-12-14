@@ -49,6 +49,7 @@ public sealed class MessageRelay
             {
                 sessionId = s.GetProperty("sessionId").GetInt64(), topic, expiresUtc = exp,
                 url = url.TrimEnd('/'), key,
+                mode = s.TryGetProperty("mode", out var md) && md.GetString() == "thumb" ? "thumb" : "full",
             }));
             File.Move(tmp, AppPaths.ScreenFile, overwrite: true);
             TryWorldReadable(AppPaths.ScreenFile); // Mac LaunchAgent (user) harus bisa baca file milik root

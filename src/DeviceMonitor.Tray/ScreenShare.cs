@@ -7,7 +7,7 @@ namespace DeviceMonitor.Tray;
 
 /// <summary>
 /// "Lihat layar" oleh admin IT. Berjalan selama agent menulis screen.json (sampai admin menghentikan).
-/// Selama aktif: snapshot JPEG dikirim tiap ±2,5 dtk ke topik Realtime acak. Tanpa indikator di layar staff.
+/// Selama aktif: snapshot JPEG dikirim tiap ±2,5 dtk (mode thumb: 480 px tiap 3 dtk) ke topik Realtime acak. Tanpa indikator di layar staff.
 /// </summary>
 internal sealed class ScreenShare : IDisposable
 {
@@ -17,6 +17,7 @@ internal sealed class ScreenShare : IDisposable
     private string _url = "", _key = "", _topic = "";
     private DateTime _expires;
     private bool _busy;
+    private bool _thumb; // "dinding layar": gambar kecil & lebih jarang
 
     public ScreenShare() => _capture.Tick += async (_, _) => await SendFrame();
 
@@ -37,6 +38,7 @@ internal sealed class ScreenShare : IDisposable
                     {
                         _url = r.GetProperty("url").GetString()!; _key = r.GetProperty("key").GetString()!;
                         _topic = r.GetProperty("topic").GetString()!; _expires = exp; _activeId = id;
+                        _thumb = r.TryGetProperty("mode", out var md) && md.GetString() == "thumb";
                         Start();
                     }
                     return;
@@ -47,7 +49,12 @@ internal sealed class ScreenShare : IDisposable
         Stop();
     }
 
-    private void Start() => _capture.Start();
+    private void Start()
+    {
+        _capture.Interval = _thumb ? 3000 : 2500;
+        _capture.Start();
+        _ = SendFrame(); // frame pertama segera
+    }
 
     private void Stop()
     {
@@ -62,7 +69,7 @@ internal sealed class ScreenShare : IDisposable
         _busy = true;
         try
         {
-            var img = Capture();
+            var img = Capture(_thumb);
             var payload = JsonSerializer.Serialize(new
             {
                 messages = new[] { new { topic = _topic, @event = "frame", payload = new { img, t = DateTime.UtcNow }, @private = false } }
@@ -78,12 +85,12 @@ internal sealed class ScreenShare : IDisposable
     }
 
     /// <summary>Tangkap layar utama, perkecil ke lebar maks. 1280, JPEG; turunkan kualitas bila >200 KB (batas Realtime 250 KB).</summary>
-    private static string Capture()
+    private static string Capture(bool thumb)
     {
         var b = Screen.PrimaryScreen!.Bounds;
         using var full = new Bitmap(b.Width, b.Height, PixelFormat.Format24bppRgb);
         using (var g = Graphics.FromImage(full)) g.CopyFromScreen(b.Location, Point.Empty, b.Size);
-        var scale = Math.Min(1.0, 1280.0 / b.Width);
+        var scale = Math.Min(1.0, (thumb ? 480.0 : 1280.0) / b.Width);
         using var small = new Bitmap((int)(b.Width * scale), (int)(b.Height * scale), PixelFormat.Format24bppRgb);
         using (var g = Graphics.FromImage(small))
         {
@@ -91,13 +98,13 @@ internal sealed class ScreenShare : IDisposable
             g.DrawImage(full, 0, 0, small.Width, small.Height);
         }
         var codec = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
-        foreach (var q in new long[] { 55, 40, 28 })
+        foreach (var q in thumb ? new long[] { 45, 32, 22 } : new long[] { 55, 40, 28 })
         {
             using var ms = new MemoryStream();
             using var ep = new EncoderParameters(1);
             ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, q);
             small.Save(ms, codec, ep);
-            if (ms.Length < 200_000 || q == 28) return Convert.ToBase64String(ms.ToArray());
+            if (ms.Length < (thumb ? 40_000 : 200_000) || q == (thumb ? 22 : 28)) return Convert.ToBase64String(ms.ToArray());
         }
         return "";
     }
